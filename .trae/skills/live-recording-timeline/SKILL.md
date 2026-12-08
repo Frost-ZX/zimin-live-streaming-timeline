@@ -33,22 +33,30 @@ description: 扫描本地直播录制目录，按录制文件命名规则划分�
 - **0 字节标记文件**：若“-”标记文件大小为 0 字节，仍按规则取其 LastWriteTime 作为 endTime，但需向用户说明实际有内容的最后文件结束时间，由用户决定是否修正。
 - **中途间断**：同一场内若存在较长时间间断（通常 >10 分钟），但因无“-”标记仍归为一场，需在结果中标注间断时长，由用户决定是否拆分。
 
-## 写入 data.json
+## 写入 data.json（⚠️ 禁止重写整个文件）
 
-1. 读取 `data.json`，找到 `"timeline": [` 数组的第一个元素。
-2. 将新条目按 startTime **倒序**（最新在前）插入到数组最前面。
-3. 每条格式为：
+**绝对禁止**用 `ConvertTo-Json` + `Set-Content` 之类的方式重写整个 `data.json`——会破坏原有缩进（2 空格）、BOM 以及已有条目的换行风格。必须用 Edit 工具精准插入。
+
+### 操作步骤
+
+1. 先用 Read 读取文件开头，确认精确匹配字符串（通常是 `"timeline": [` 后面紧跟的第一个 `{`）。
+2. 将新条目按 startTime **倒序**（最新在前）拼接成 JSON 块，格式必须与原有条目一致（2 空格缩进）。
+3. 用 Edit 工具，`old_string` 取 `"timeline": [` 之后的那个 `"    {"`（数组首个元素的起始），`new_string` 为：**新条目块 + 原有的那个 `"    {"**，从而把原有首个元素"挤到后面"。
+4. 每个条目格式：
 
    ```json
-   {
-     "startTime": "YYYY-MM-DD HH:MM",
-     "endTime": "YYYY-MM-DD HH:MM",
-     "content": ""
-   }
+     {
+       "startTime": "YYYY-MM-DD HH:MM",
+       "endTime": "YYYY-MM-DD HH:MM",
+       "content": ""
+     },
    ```
 
-4. `content` 固定为空字符串，不填写。
-5. 写入后用 `ConvertFrom-Json` 校验 JSON 有效性。
+   - 前面有 4 空格（缩进一层 timeline），内部字段 6 空格。
+   - 最后一个新条目末尾带逗号，因为后面还跟着原来的第一条。
+   - `content` 固定为空字符串，不填写。
+5. 写入后用 `Get-Content data.json -Raw | ConvertFrom-Json | Out-Null` 校验 JSON 有效性。
+6. 如有意外，用 `git checkout HEAD -- data.json` 恢复，不要手动撤销。
 
 ## 去重
 
